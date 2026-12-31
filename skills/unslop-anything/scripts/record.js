@@ -2289,9 +2289,11 @@ function collect(targets) {
 function tally(items) {
     const counts = new Map();
     for (const item of items) {
-        const key = `${item.kind}\t${item.value}`;
+        // "?a=1&amp;b=2" and "?a=1&b=2" are the same address
+        const value = item.kind === "link" ? item.value.replace(/&amp;/g, "&") : item.value;
+        const key = `${item.kind}\t${value}`;
         if (!counts.has(key))
-            counts.set(key, { kind: item.kind, value: item.value, at: [] });
+            counts.set(key, { kind: item.kind, value, at: [] });
         counts.get(key).at.push(`${item.file}:${item.line}`);
     }
     return counts;

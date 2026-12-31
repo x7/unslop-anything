@@ -3090,6 +3090,19 @@ test("record --check without a record, an unknown option, and a missing target a
   });
 });
 
+test("record --check reads &amp; and & in a link as the same address", () => {
+  withProject({ "a.html": '<a href="/list?a=1&b=2">1</a>\n<a href="/list?c=1&amp;d=2">2</a>\n' }, (root) => {
+    assert.strictEqual(run(root, []).status, 0);
+    fs.writeFileSync(path.join(root, "a.html"), '<a href="/list?a=1&amp;b=2">1</a>\n<a href="/list?c=1&d=2">2</a>\n');
+    assert.strictEqual(run(root, ["--check"]).status, 0);
+
+    fs.writeFileSync(path.join(root, "a.html"), '<a href="/list?a=1&amp;b=3">1</a>\n<a href="/list?c=1&d=2">2</a>\n');
+    const lost = run(root, ["--check"]);
+    assert.strictEqual(lost.status, 2);
+    assert.match(lost.stdout, /link\s+\/list\?a=1&b=2/);
+  });
+});
+
 test("record keeps a handler that starts with an early return", () => {
   const handler = (body) => values(`<button onClick={() => { ${body} }}>x</button>`, "Bar.tsx");
 
