@@ -1176,6 +1176,12 @@ function extract(text: string, file: string): Wire[] {
   each(/(?<![\w$.]|\.\s+)htmx\s*\.\s*ajax\s*\(\s*["'`](?:get|post|put|patch|delete)["'`]\s*,\s*["'`]([^"'`\s]+)["'`](?=\s*[,)])/i, (m) => add("link", m[1], m.index));
   // a bound [routerLink] value starting with `[` is Angular's array form, read below (issue #1623)
   each(/(?<![\w:-])\[routerLink\]\s*=\s*(?:(["'`])([^"'`\s{}[][^"'`\s{}]*)\1|\{\s*(["'`])([^"'`\s{}[][^"'`\s{}]*)\3(?!\s*[+.]))/, (m) => add("link", m[2] ?? m[4], m.index));
+  // Ember links to a route by name: <LinkTo @route="orders"> and {{#link-to "orders"}}
+  const isHandlebars = /\.(?:hbs|handlebars)$/i.test(file);
+  if(isHandlebars) {
+    each(/(?:<LinkTo\s[^<>]{0,500}?(?<![\w:.-])@route\s*=\s*|\{\{#link-to\s+)(["'])([\w./:-]+)\1/, (m) => add("link", m[2], m.index));
+  }
+
   // Phoenix writes a checked path, navigate={~p"/orders"}, and binds an input to a form, field={@form[:email]}
   if(/\.heex$/i.test(file)) {
     each(/(?<![\w:.-])(?:(?:navigate|patch)\s*=\s*\{\s*(?:~p)?|(?:href|action)\s*=\s*\{\s*~p)"([^"\s#{}]+(?:#(?!\{)[^"\s#{}]*)?)"\s*\}/, (m) => add("link", m[1], m.index));
@@ -1474,9 +1480,11 @@ function extract(text: string, file: string): Wire[] {
   const webHandlers = /\.vue$/i.test(file) ? `${callbackProps}|${handlerNames}|on[a-z]{4,}` : `${handlerNames}|on[a-z]{4,}`;
   const handlerAttr = new RegExp(String.raw`(?<![\w.:-])(${stack === "web" ? webHandlers : handlerNames})${declaredType}\s*=\s*`);
   const isOpenAssignment = unclosedParens(code);
+  // <OrderForm @title="Hi"> passes text to an Ember component, while <button @click="save"> is an Alpine event
+  const isEmberText = (m, at) => isHandlebars && m[1][0] === "@" && /^(["'])(?!\{\{)/.test(code.slice(at, at + 3)) && /<(?:[A-Z]|[a-z][\w-]*\.)[^<>]*$/.test(code.slice(Math.max(0, m.index - 1000), m.index));
   if (stack === "js" || stack === "web") each(handlerAttr, (m) => {
     const at = m.index + m[0].length;
-    if(isOpenAssignment(at)) {
+    if(isOpenAssignment(at) || isEmberText(m, at)) {
       return;
     }
 
@@ -1507,6 +1515,11 @@ function extract(text: string, file: string): Wire[] {
     const name = value == null ? null : callee(value.trim().replace(FLAG, ""));
     if (name && !/^(?:undefined|null|true|false)$/.test(name)) add("handler", `${m[1]} ${name}`, m.index);
   });
+  // Ember: {{on "click" this.save}}, {{on "click" (fn this.save item)}} and the older {{action "save"}}
+  if(isHandlebars) {
+    each(/\{\{\s*on\s+(["'])([\w:.-]+)\1\s+(?:\(\s*[a-z][\w-]*\s+){0,3}["']?(@?[A-Za-z][\w.-]*)/, (m) => add("handler", `${m[2]} ${m[3]}`, m.index));
+    each(/(?<!=\s{0,3}["']?)\{\{\s*action\s+(?:["']([\w.-]+)["']|(@?[a-z][\w.-]*))/, (m) => add("handler", `action ${m[1] ?? m[2]}`, m.index));
+  }
   // form.addEventListener("submit", save) wires a handler from a script
   if(stack === "js" || stack === "web") {
     each(/\.\s*addEventListener\s*(?:\?\.\s*)?\(\s*(["'`])([\w:.-]+)\1\s*,\s*/, (m) => {

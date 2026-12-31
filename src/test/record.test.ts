@@ -3039,6 +3039,19 @@ test("record reads the links and fields of a Phoenix template", () => {
   ].sort());
 });
 
+test("record reads the links and events of an Ember template, not the text it passes to components", () => {
+  const src = `<LinkTo class="nav" @route="orders.new" @model={{this.id}}>New</LinkTo>{{#link-to "about"}}About{{/link-to}}
+<button type="button" {{on "click" this.save}}>Save</button><li {{on "click" (fn this.pick item)}}>Pick</li>
+<a {{action "close"}}>Close</a>{{!-- <a {{action "old"}}>Old</a> --}}
+<OrderForm @title="Hi" @onSubmit={{this.submit}} @close={{this.hide}} /><card.header @size="large" />
+<button @click="toggle()">Alpine</button>`;
+
+  assert.deepStrictEqual(values(src, "orders.hbs"), [
+    "handler @click toggle", "handler @close this.hide", "handler @model this.id", "handler @onSubmit this.submit", "handler action close", "handler click this.pick", "handler click this.save", "link about", "link orders.new",
+  ]);
+  assert.deepStrictEqual(values('<MyCard @select="pick" />', "Card.vue"), ["handler @select pick"]);
+});
+
 test("record reads the events of a Phoenix template", () => {
   const src = `<.form for={@form} phx-change="validate" phx-submit="save"><.input field={@form[:email]} phx-debounce="blur" /></.form>
 <button phx-click={JS.push("inc")} phx-value-id="1">Add</button><div phx-click-away="close"></div>`;
