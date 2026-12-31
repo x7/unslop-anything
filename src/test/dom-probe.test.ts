@@ -965,6 +965,43 @@ test("dom-probe omits trailing dot in label when className is whitespace-only", 
   assert.strictEqual(out.overflowOffenders[0], "div right=500 static");
 });
 
+test("dom-probe fades a background together with its text in contrast checks", (t) => {
+  const el = (style, parentElement = null) => ({
+    tagName: "P",
+    parentElement,
+    style: { visibility: "visible", display: "block", fontSize: "14px", fontWeight: "400", backgroundColor: "rgba(0, 0, 0, 0)", ...style },
+    closest: () => null,
+    getBoundingClientRect: () => ({ width: 80, height: 20, right: 80 }),
+  });
+  const page = el({ backgroundColor: "rgb(255, 255, 255)" });
+  const button = el({ color: "rgb(255, 255, 255)", backgroundColor: "rgb(0, 0, 0)", opacity: "0.5" }, page);
+  const night = el({ backgroundColor: "rgb(0, 0, 0)" });
+  const card = el({ backgroundColor: "rgb(255, 255, 255)", opacity: "0.6" }, night);
+  const label = el({ color: "rgb(60, 60, 60)" }, card);
+  let nodes = [];
+  browser.getComputedStyle = (e) => e.style;
+  browser.document = {
+    querySelector: () => null,
+    getElementById: () => null,
+    documentElement: { scrollWidth: 0 },
+    body: { style: {}, querySelectorAll: () => [] },
+    createTreeWalker: () => ({ nextNode: () => nodes.shift() ?? null }),
+  };
+  t.after(() => {
+    delete browser.getComputedStyle;
+    delete browser.document;
+  });
+
+  // white on black at half opacity is white on gray
+  nodes = [{ nodeValue: "Save", parentElement: button }];
+  const { contrastFails } = require(probePath)();
+  assert.deepStrictEqual(contrastFails.map((f) => [f.bg, f.ratio]), [["128,128,128,1", 3.98]]);
+
+  // a white card at 0.6 on a black page is light gray, and its dark text gets darker with it
+  nodes = [{ nodeValue: "Paid", parentElement: label }];
+  assert.strictEqual(require(probePath)().contrastFailTotal, 0);
+});
+
 test("dom-probe treats missing or non-numeric opacity as 1 in contrast checks", (t) => {
   const parent = {
     tagName: "P",

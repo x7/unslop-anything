@@ -246,7 +246,15 @@
             }
             return null;
         };
-        var over = function (f, b) { var a = f[3]; return [f[0] * a + b[0] * (1 - a), f[1] * a + b[1] * (1 - a), f[2] * a + b[2] * (1 - a), 1]; };
+        var over = function (f, b) {
+            var rest = b[3] * (1 - f[3]), a = f[3] + rest;
+            if (!a) {
+                return [0, 0, 0, 0];
+            }
+            var mix = function (i) { return (f[i] * f[3] + b[i] * rest) / a; };
+            return [mix(0), mix(1), mix(2), a];
+        };
+        var faded = function (c, op) { return [c[0], c[1], c[2], c[3] * op]; };
         var edges = function (e) { var r = box(e); return { el: e, left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
         var pictures = all("img,video,canvas").map(edges);
         // text over a hero image: the picture covers it and lies on the background that would be measured
@@ -257,8 +265,9 @@
                     !e.contains(r.el) && (!base || base.contains(r.el)) && opacity(r.el) > 0;
             });
         };
-        var bgOf = function (e) {
-            var L = [], n, s, c, b = [255, 255, 255, 1], i;
+        // the text and its background as they end up on the screen: opacity fades a box together with its text
+        var painted = function (e, fg) {
+            var text = fg, back = [0, 0, 0, 0], white = [255, 255, 255, 1], n, s, c;
             for (n = e; n; n = n.parentElement) {
                 s = cs(n);
                 if (s.backgroundImage && s.backgroundImage !== "none")
@@ -268,18 +277,23 @@
                 if (!c && !/\/ 0\)$/.test(s.backgroundColor)) {
                     return null;
                 }
-                if (c && c[3] > 0) {
-                    L.push(c);
-                    if (c[3] >= 0.99)
-                        break;
+                if (c) {
+                    text = over(text, c);
+                    back = over(back, c);
+                }
+                if (back[3] >= 0.99 && opacity(n) === 1) {
+                    break;
+                }
+                var op = parseFloat(s.opacity);
+                if (!isNaN(op)) {
+                    text = faded(text, op);
+                    back = faded(back, op);
                 }
             }
             if (onPicture(e, n)) {
                 return null;
             }
-            for (i = L.length - 1; i >= 0; i--)
-                b = over(L[i], b);
-            return b;
+            return { text: over(text, white), bg: over(back, white) };
         };
         var lum = function (c) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
         var ratio = function (a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
@@ -298,20 +312,20 @@
             sizes[fs] = (sizes[fs] || 0) + 1;
             if (fs < 12)
                 smallText++;
-            // SVG text is painted with fill, over shapes that bgOf cannot see
-            var fg = e.ownerSVGElement ? null : P(s.color), bg = fg && bgOf(e);
-            if (!fg || !bg) {
+            // SVG text is painted with fill, over shapes that painted() cannot see
+            var fg = e.ownerSVGElement ? null : P(s.color), shown = fg && painted(e, fg);
+            if (!shown) {
                 unchecked++;
             }
             else {
-                fg[3] *= opacity(e);
+                var bg = shown.bg, alpha = fg[3] * opacity(e);
                 // a shadow or a stroke can still paint text whose color is clear
-                if (fg[3] === 0) {
+                if (alpha === 0) {
                     unchecked++;
                 }
-                var rt = ratio(over(fg, bg), bg), big = fs >= 24 || (fs >= 18.66 && (parseInt(s.fontWeight, 10) >= 700 || /^bold$/i.test(s.fontWeight || "")));
+                var rt = ratio(shown.text, bg), big = fs >= 24 || (fs >= 18.66 && (parseInt(s.fontWeight, 10) >= 700 || /^bold$/i.test(s.fontWeight || "")));
                 // text nobody can see yet, such as a tooltip at opacity 0, has no contrast to fail
-                if (fg[3] > 0 && rt < (big ? 3 : 4.5)) {
+                if (alpha > 0 && rt < (big ? 3 : 4.5)) {
                     var key = s.color + "|" + bg.map(Math.round).join(",") + "|" + fs;
                     (fails[key] = fails[key] || { n: 0, ratio: +rt.toFixed(2), size: fs, color: s.color, bg: bg.map(Math.round).join(","), sample: t.slice(0, 34) }).n++;
                 }
