@@ -176,9 +176,12 @@
         var W = (page && page.clientWidth) || g.innerWidth;
         R.pageOverflow = page ? page.scrollWidth - W : 0;
         var overflowRoot = doc.body || root;
-        R.overflowOffenders = overflowRoot ? [].slice.call(overflowRoot.querySelectorAll("*")).filter(function (e) { var r = box(e); return r.width > 0 && r.right > W + 0.5; })
+        // a right-to-left page grows past the left edge, and what lies past the right one cannot be scrolled to
+        var isRtl = !!overflowRoot && cs(overflowRoot).direction === "rtl";
+        var edge = isRtl ? "left" : "right";
+        R.overflowOffenders = overflowRoot ? [].slice.call(overflowRoot.querySelectorAll("*")).filter(function (e) { var r = box(e); return r.width > 0 && (isRtl ? r.left < -0.5 : r.right > W + 0.5); })
             .map(function (e) { return { e: e, cut: cut(e) }; }).filter(function (x) { return x.cut < 2; }).sort(function (a, b) { return a.cut - b.cut; })
-            .slice(0, 8).map(function (x) { return label(x.e) + " right=" + Math.round(box(x.e).right) + " " + cs(x.e).position + (x.cut ? " cut off" : ""); }) : [];
+            .slice(0, 8).map(function (x) { return label(x.e) + " " + edge + "=" + Math.round(box(x.e)[edge]) + " " + cs(x.e).position + (x.cut ? " cut off" : ""); }) : [];
         // meaning by color alone: aria-hidden groups of empty, equal boxes with different fills
         R.meaningAlone = all("[aria-hidden=true]").filter(function (e) {
             var k = [].slice.call(e.children);

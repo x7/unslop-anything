@@ -320,6 +320,41 @@ test("the DOM probe leaves cards inside a scroller out of the overflow offenders
   assert.deepStrictEqual(require(probePath)().overflowOffenders, ["div.wide right=1200 static", "div.menu right=1300 absolute", "div.buy right=1100 static cut off"]);
 });
 
+test("the DOM probe finds what overflows the left edge of a right-to-left page", (t) => {
+  const el = (className, left, right, parentElement?: object) => ({
+    tagName: "DIV",
+    className,
+    children: [],
+    textContent: "",
+    parentElement,
+    style: { position: "static", overflowX: "visible", direction: "rtl" },
+    closest: () => null,
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({ width: right - left, height: 20, left, right }),
+  });
+  const body: MockNode = el("body", 0, 1000);
+  const wide = el("wide", -200, 1000, body);
+  const skip = el("skip", 10900, 11000, body);
+  body.querySelectorAll = (selector) => (selector === "*" ? [wide, skip] : []);
+  const prevW = browser.innerWidth;
+  browser.innerWidth = 1000;
+  browser.getComputedStyle = (e) => e.style;
+  browser.document = {
+    querySelector: () => null,
+    getElementById: () => null,
+    documentElement: { scrollWidth: 1200 },
+    body,
+    createTreeWalker: () => ({ nextNode: () => null }),
+  };
+  t.after(() => {
+    browser.innerWidth = prevW;
+    delete browser.getComputedStyle;
+    delete browser.document;
+  });
+
+  assert.deepStrictEqual(require(probePath)().overflowOffenders, ["div.wide left=-200 static"]);
+});
+
 test("the DOM probe reads each aria-labelledby reference in order (issue #1282)", (t) => {
   const control = (attributes, textContent = "") => ({
     tagName: "BUTTON",
@@ -695,7 +730,7 @@ test("the DOM probe leaves hidden text out of a button's name", (t) => {
     querySelector: () => null,
     getElementById: () => null,
     documentElement: { scrollWidth: 0 },
-    body: { querySelectorAll: (selector) => (selector.startsWith("button,") ? controls : []) },
+    body: { style: {}, querySelectorAll: (selector) => (selector.startsWith("button,") ? controls : []) },
     createTreeWalker: () => ({ nextNode: () => null }),
   };
   t.after(() => {
@@ -762,7 +797,7 @@ test("the DOM probe leaves out controls that nobody can reach", (t) => {
     querySelector: () => null,
     getElementById: () => null,
     documentElement: { scrollWidth: 0 },
-    body: { querySelectorAll: (selector) => (selector.startsWith("button,") ? controls : []) },
+    body: { style: {}, querySelectorAll: (selector) => (selector.startsWith("button,") ? controls : []) },
     createTreeWalker: () => ({ nextNode: () => null }),
   };
   t.after(() => {
