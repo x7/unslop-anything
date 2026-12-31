@@ -1945,14 +1945,15 @@ function extract(text: string, file: string): Wire[] {
   }
 
   if (js) {
-    each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace|navigate)\s*\(\s*\{/, (m) => {
+    // Nuxt's navigateTo({ path: "/search" }) takes the same object
+    each(/(?:(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace|navigate)|(?<![\w$.])navigateTo)\s*\(\s*\{/, (m) => {
       if (inJsOpaque(m.index)) return;
       const from = m.index + m[0].length - 1;
       const end = js.ends.get(from);
       if (end !== undefined) readLinkExpression(from, end + 1, m.index);
     });
   } else {
-    each(/(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)\s*\(\s*\{\s*(?:path|pathname|name)\s*:\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => {
+    each(/(?:(?<![\w$])(?:\$?\w*[Rr]outer|navigation|history)\s*\??\.\s*(?:push|replace)|(?<![\w$.])navigateTo)\s*\(\s*\{\s*(?:path|pathname|name)\s*:\s*["'`]([^"'`\s]+)["'`](?!\s*[+.])/, (m) => {
       linkExpressions.push([m.index, m.index + m[0].length]);
       add("link", m[1], m.index);
     });

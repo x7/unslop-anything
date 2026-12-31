@@ -2294,6 +2294,13 @@ test("record reads Nuxt's navigateTo and SvelteKit's goto as links", () => {
 
   // A goto that is not SvelteKit's, and a longer name, stay out
   assert.deepStrictEqual(links('const go = () => goto("/checkout");\n', "cart.ts"), []);
+  for(const file of ["pages/cart.vue", "middleware/auth.ts"]) {
+    const kinds = (src) => extract(src, file).map((e) => `${e.kind} ${e.value}`);
+    assert.deepStrictEqual(kinds('await navigateTo({ path: "/search", query: { q } });\n'), ["link /search"], file);
+    assert.deepStrictEqual(kinds('await navigateTo({ name: "home" });\n'), ["link home"], file);
+    assert.deepStrictEqual(kinds('uni.navigateTo({ name: "home" });\n'), [], file);
+  }
+
   assert.deepStrictEqual(links('vm.navigateToPage("/x");\n', "cart.ts"), []);
   const started = Date.now();
   for (const src of ["navigateTo(".repeat(100000), '"$app/navigation" ' + "goto(".repeat(100000), '"$app/navigation" goto(' + "a".repeat(500000)]) extract(src, "a.ts");
